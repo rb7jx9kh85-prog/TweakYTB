@@ -1,0 +1,161 @@
+import argparse
+import ipaddress
+import json
+import re
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
+from xml.sax.saxutils import escape
+
+catalog = json.loads(Path('catalog.json').read_text())
+for key, (_, channel, _) in catalog.items():
+    if not re.fullmatch('[a-zA-Z0-9_-]{11}', key) or not re.fullmatch('[a-zA-Z0-9_-]+', channel):
+        raise ValueError(key)
+
+ns = ('xmlns="http://www.w3.org/2005/Atom" xmlns:media="http://search.yahoo.com/mrss/" '
+      'xmlns:yt="http://gdata.youtube.com/schemas/2007" xmlns:gd="http://schemas.google.com/g/2005" '
+      'xmlns:openSearch="http://a9.com/-/spec/opensearch/1.1/"')
+stamp = '2026-01-01T00:00:00Z'
+api = '/feeds/api/'
+
+
+def asset(key, ext):
+    return Path('media')/(key+'.'+ext)
+
+
+def ready(key):
+    return all(asset(key, ext).is_file() for ext in ('mp4','json','jpg'))
+
+
+def entry(base, key):
+    title, author, desc = map(escape, catalog[key])
+    url = base+api+'videos/'+key
+    media = ''
+    if ready(key):
+        seconds = int(asset(key,'json').read_text())
+        media = f'<media:thumbnail url="{base}/thumb/{key}" width="160" height="90"/><yt:duration seconds="{seconds}"/>'
+        for fmt in (3,8):
+            media += (f'<media:content url="{base}/getvideo/{key}" medium="video" type="video/mp4" '
+                      f'duration="{seconds}" expression="full" isDefault="{str(fmt==3).lower()}" yt:format="{fmt}"/>')
+    else:
+        title = '[INDISPONIBLE] '+title
+        desc = 'Aucune source autorisée disponible. '+desc
+    return f"""<entry {ns}>
+<id>{url}</id><published>{stamp}</published><updated>{stamp}</updated>
+<category scheme="http://schemas.google.com/g/2005#kind" term="http://gdata.youtube.com/schemas/2007#video"/>
+<title type="text">{title}</title><content type="text">{desc}</content>
+<author><name>{author}</name><uri>{base}{api}users/{author}</uri></author>
+<link rel="self" href="{url}" type="application/atom+xml"/>
+<link rel="http://gdata.youtube.com/schemas/2007#video.related" href="{url}/related" type="application/atom+xml"/>
+<media:group><media:title type="plain">{title}</media:title><media:description type="plain">{desc}</media:description>
+<yt:videoid>{key}</yt:videoid>{media}</media:group></entry>"""
+
+
+def feed(base, path, params):
+    route = path[len(api):].split('/')
+    keys = list(catalog)
+    if route == ['videos']:
+        words = params.get('q',params.get('vq',['']))[0].casefold().split()
+        keys = [k for k in keys if all(w in ' '.join(catalog[k]).casefold() for w in words)]
+    elif route[0]=='standardfeeds' and len(route) in (2,3) and route[-1] in (
+            'recently_featured','most_popular','most_viewed','top_rated','most_recent'):
+        pass  # curated local order
+    elif route[0]=='videos' and len(route)>1 and route[1] in catalog:
+        if len(route)==2:
+            return entry(base, route[1])
+        if route[2:]!=['related']:
+            return
+        keys = [k for k in keys if k!=route[1] and catalog[k][1]==catalog[route[1]][1]]
+    elif len(route)==3 and route[0]=='users' and route[2]=='uploads':
+        keys = [k for k in keys if catalog[k][1]==route[1]]
+    else:
+        return
+    start = max(1,int(params.get('start-index',['1'])[0]))
+    size = min(50,max(1,int(params.get('max-results',['25'])[0])))
+    entries = ''.join(entry(base,k) for k in keys[start-1:start-1+size])
+    return f"""<feed {ns}><id>{escape(base+path)}</id><updated>{stamp}</updated><title>Catalogue local</title>
+<openSearch:totalResults>{len(keys)}</openSearch:totalResults><openSearch:startIndex>{start}</openSearch:startIndex>
+<openSearch:itemsPerPage>{size}</openSearch:itemsPerPage>{entries}</feed>"""
+
+
+class Handler(BaseHTTPRequestHandler):
+    def log_message(self,*args):
+        pass
+
+    def do_HEAD(self):
+        self.do_GET()
+
+    def do_GET(self):
+        try:
+            u = urlsplit(self.path)
+            if u.path.startswith(api):
+                xml = feed(self.server.base,u.path,parse_qs(u.query,max_num_fields=64))
+                if xml:
+                    data = xml.encode()
+                    self.send_response(200)
+                    self.send_header('Content-Type','application/atom+xml; charset=utf-8')
+                    self.send_header('Content-Length',str(len(data)))
+                    self.end_headers()
+                    if self.command=='GET':
+                        self.wfile.write(data)
+                    return
+            m = re.fullmatch('/(getvideo|thumb)/([a-zA-Z0-9_-]{11})',u.path)
+            if m and m[2] in catalog and ready(m[2]):
+                return self.stream(m[2],m[1]=='thumb')
+            self.send_error(404)
+        except ValueError:
+            self.send_error(400)
+        except (BrokenPipeError, ConnectionResetError):
+            pass
+
+    def stream(self,key,image):
+        path = asset(key,'jpg' if image else 'mp4')
+        n = path.stat().st_size
+        a,b = 0,n-1
+        header = self.headers.get('Range')
+        if header:
+            m = re.fullmatch(r'bytes=([0-9]{0,18})-([0-9]{0,18})',header)
+            if m and any(m.groups()):
+                if m[1]:
+                    a = int(m[1])
+                    if m[2]:
+                        b = min(b,int(m[2]))
+                else:
+                    a = max(0,n-int(m[2]))
+            else:
+                a = n
+            if a>b:
+                self.send_response(416)
+                self.send_header('Content-Range',f'bytes */{n}')
+                self.send_header('Content-Length','0')
+                self.end_headers()
+                return
+        self.send_response(206 if header else 200)
+        if header:
+            self.send_header('Content-Range',f'bytes {a}-{b}/{n}')
+        self.send_header('Accept-Ranges','bytes')
+        self.send_header('Content-Type','image/jpeg' if image else 'video/mp4')
+        left = b-a+1
+        self.send_header('Content-Length',str(left))
+        self.end_headers()
+        if self.command=='GET':
+            with path.open('rb') as f:
+                f.seek(a)
+                while left:
+                    block = f.read(min(left,65536))
+                    if not block:
+                        break
+                    self.wfile.write(block)
+                    left -= len(block)
+
+
+if __name__=='__main__':
+    p = argparse.ArgumentParser()
+    p.add_argument('ip',type=ipaddress.IPv4Address)
+    ip = p.parse_args().ip
+    if str(ip) != '127.0.0.1' and not any(ip in ipaddress.ip_network(net) for net in ('10.0.0.0/8','172.16.0.0/12','192.168.0.0/16')):
+        p.error('IPv4 privée du Mac requise')
+    with ThreadingHTTPServer((str(ip),4000),Handler) as s:
+        s.base = f'http://{ip}:4000'
+        print(s.base+api+'videos',flush=True)
+        s.serve_forever()
