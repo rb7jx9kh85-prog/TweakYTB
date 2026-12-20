@@ -12,7 +12,7 @@ cp control "$root/DEBIAN/control"
 cp Revival.plist "$dir/"
 file="$dir/Revival.dylib"
 /usr/bin/clang -target armv7-apple-ios3.1.3 -isysroot "$sdk" -Oz -fno-objc-arc -Werror=unguarded-availability -c Revival.m -o "$tmp/tweak.o"
-"$ld" -arch armv7 -dylib -ios_version_min 3.1.3 -sdk_version 9.3 -syslibroot "$sdk" -install_name /Library/MobileSubstrate/DynamicLibraries/Revival.dylib -framework Foundation -lobjc -lSystem -o "$file" "$tmp/tweak.o"
+"$ld" -arch armv7 -dylib -flat_namespace -ios_version_min 3.1.3 -sdk_version 9.3 -syslibroot "$sdk" -install_name /Library/MobileSubstrate/DynamicLibraries/Revival.dylib -framework Foundation -lobjc -lSystem -o "$file" "$tmp/tweak.o"
 ldid -S "$file"
 chmod 755 "$file"
 deb=packages/youtube-revival313_0.1.0_iphoneos-arm.deb

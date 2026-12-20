@@ -37,6 +37,7 @@ def entry(base, key, remote=None):
     title, author, desc = map(escape, remote[:3] if remote else catalog[key])
     url = base+api+'videos/'+key
     media = ''
+    state = ''
     stats = ''
     channel = author
     if not remote and ready(key):
@@ -47,7 +48,8 @@ def entry(base, key, remote=None):
             media += (f'<media:content url="{base}/getvideo/{key}" medium="video" type="video/mp4" '
                       f'duration="{seconds}" expression="full" isDefault="{str(fmt==3).lower()}" yt:format="{fmt}"/>')
     else:
-        title = '[INDISPONIBLE] '+title
+        state = '<app:control xmlns:app="http://www.w3.org/2007/app"><yt:state name="restricted" reasonCode="limitedSyndication">Indisponible</yt:state></app:control>'
+        title = '[INDISPONIBLE] ' +title
         desc = 'Aucune source autorisée disponible. '+desc
     if remote:
         media = f'<media:thumbnail url="{base}/thumbnail/{key}" width="120" height="90"/>'
@@ -65,7 +67,7 @@ def entry(base, key, remote=None):
 <link rel="self" href="{url}" type="application/atom+xml"/>
 <link rel="http://gdata.youtube.com/schemas/2007#video.related" href="{url}/related" type="application/atom+xml"/>
 <media:group><media:title type="plain">{title}</media:title><media:description type="plain">{desc}</media:description>
-<yt:videoid>{key}</yt:videoid>{media}</media:group>{stats}</entry>"""
+<media:credit role="uploader" scheme="urn:youtube">{author}</media:credit><yt:videoid>{key}</yt:videoid>{media}</media:group>{stats}{state}</entry>"""
 
 
 def feed(base, path, params):
@@ -107,7 +109,7 @@ def feed(base, path, params):
         elif route[0]=='standardfeeds':
             remote = dict(sorted(public.items(),key=lambda pair:int(pair[1][5] or 0),reverse=True))
         elif route[0]=='users':
-            remote = {k:v for k,v in public.items() if v[4]==route[1] and '/'+k+'/' not in path}
+            remote = {k:v for k,v in public.items() if route[1] in (v[4],v[1]) and '/'+k+'/' not in path}
         keys = list(remote)+keys
     keys.extend(k for k in remote if k not in keys)
     start = max(1,int(params.get('start-index',['1'])[0]))

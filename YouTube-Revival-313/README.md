@@ -1,6 +1,6 @@
 # YouTube Revival 313
 
-Prototype pour l’application Apple déjà présente dans /Applications/YouTube.app, iPhone2,1, OS 3.1.3 7E18. Serveur local de démonstration. L’intégration native reste expérimentale. Paquet ARMv7 contrôlé sur Mac uniquement. Aucune installation physique validée.
+Tweak expérimental compilé et installé sur un iPhone2,1 ARMv7 sous iPhone OS 3.1.3 (7E18). L’application Apple et le lecteur restent en place. La lecture concerne les fichiers autorisés hébergés par le Mac. Les notices YouTube distantes sans source locale restent indisponibles à la lecture.
 
 ## Essai rapide
 
@@ -13,7 +13,13 @@ Sans clé, le lanceur charge au démarrage le [flux Apple](https://www.youtube.c
 | Périmètre | Résultat |
 |---|---|
 | USB en lecture seule | iPhone2,1 ARMv7 3.1.3 7E18, Melder 0.9.9, com.apple.youtube, exécutable YouTube dans /Applications/YouTube.app |
-| Blocage | AFC2 indisponible (-27), aucune session SSH authentifiée. Substrate, symboles système, hooks, requêtes du client et lecture native non vérifiés. Aucune écriture sur le téléphone. |
+| Installation USB | SSH via iproxy, Substrate 0.9.7114, installation dpkg, désinstallation puis réinstallation. Empreinte du binaire Apple inchangée. Melder non testé pour installer le paquet. |
+| Compatibilité des tweaks | TubeFixer actif empêchait les redirections. Filtre limité à l’app Google sur le téléphone de test après sauvegarde. TubeRepair a retrouvé son filtre original. Le deb ne modifie aucun des deux. |
+| Paquet final | Injection confirmée, HTTP 200, parseur natif sans erreur pour une liste de 22 lignes et une fiche. SHA-256 des fichiers installés identiques au contenu du deb. |
+| Recherche physique instrumentée | YTSearchRequest appelé dans YouTube avec iPhone 3GS 2009. Trois lignes renvoyées au délégué dont deux notices indisponibles et une mire lisible. Saisie au clavier et rendu visuel à confirmer. |
+| Lecteur physique instrumenté | Requêtes Range des deux mires. Sur Big Buck Bunny, saut à 300 s puis progression jusqu’à 304,4 s. Sur Endurance, pause stable à 2,7 s, reprise, saut de 5,6 à 1194,6 s et progression jusqu’à 1201,7 s. Essais par extraits, quelques retours prématurés à la fiche pendant les essais. |
+| Navigation et erreurs sur 3GS | GET des quatre miniatures locales, chaînes et suggestions locales. Fiche indisponible sans requête vidéo. Arrêt du serveur observé comme erreur -1004, processus toujours actif. Relance après redémarrage du serveur. |
+| Limites | Commandes automatisées par URL youtube: et par instrumentation temporaire du lecteur, retirée du paquet final. Pas de confirmation visuelle du plein écran, des boutons, du retour aux résultats ni de confirmation auditive. Historique, favoris, commentaires et playlists non validés. Aucun autre modèle testé. |
 | HTTP depuis le Mac sur son IPv4 Wi-Fi | 17 notices YouTube, recherche iPhone 3GS 2009 avec deux fiches réelles et une mire, JPEG, 15 publications Apple, 14 suggestions de la chaîne pour une fiche |
 | FFmpeg par HTTP | Trois mires, décodage avec son à 2, 6 et 1200 secondes respectivement. Extrait du film à 130 secondes. Aucun test visuel ou sonore sur le 3GS. |
 | Simulation | Trois tests unittest, dont recherche API v3 simulée et erreur 502. Pas de clé API utilisée. |
@@ -54,7 +60,7 @@ Lecture statique des clones, aucun code externe exécuté ou intégré.
 | [tuberepair-python](https://github.com/kendoodoo/tuberepair-python/tree/dd86dc3) | GPL v3 | routes standardfeeds, videos, related, users/.../uploads et modèles Atom Media RSS MP4 yt:format 3 et 8 |
 | [TubeReplacer](https://github.com/Preloading/TubeReplacer/tree/05bbe5b) | GPL v3 | architecture de remplacement côté client étudiée séparément, hors cible |
 
-Le chemin réseau et les formats acceptés par 7E18 restent à confirmer en lecture seule sur appareil. Hypothèse de travail : NSURLConnection transporte les GET HTTP publics gdata.youtube.com. Le hook reconstruit une requête limitée pour les flux, sans recopier les en-têtes. HTTPS et authentification restent intacts. Le lecteur doit suivre media:content vers /getvideo/ID. Un autre transport, une validation préalable du client ou un besoin de 3GP pourraient bloquer ce parcours. Aucun émulateur de connexion. Les onglets populaires utilisent l’ordre éditorial local et les suggestions le même auteur. Historique laissé à Apple, OAuth, favoris, commentaires et playlists différés.
+Sur 7E18, le framework YouTube génère notamment des recherches HTTP vers iphone-wu.apple.com/feeds/api/videos/ avec q, start-index, max-results et format=2,3. Le transport historique a signalé YTDeviceAuthenticator Code=1. Revival intercepte loadRequest:withDelegate:accountAuthRequired: sur YTFeedRequest pour les recherches publiques YTSearchRequest. Il construit une requête locale indépendante sans compte, en-têtes privés ni cookies. Les demandes de compte suivent le chemin Apple. Le parseur natif parseData: traite Atom et Media RSS. Pour les listes, les objets YTVideo déjà analysés sont transmis au délégué avant le filtrage de didParseData qui masquait les notices sans source. Le lecteur choisit la référence MP4 de profil 3. Ces interfaces privées sont spécifiques au build testé.
 
 ## Compilation isolée et contrôle
 
@@ -63,7 +69,7 @@ Lancer `sh build.sh` avec les Command Line Tools, ld-classic, ldid et dpkg. Le S
 ### Installation et retour arrière à valider
 
 1. Exécuter `sh mac.sh`. Confirmer le 3GS et son build. Vérifier sur l’appareil firmware, mobilesubstrate, MSHookMessageEx, les bibliothèques et symboles importés indiqués par build.sh. Arrêter si une dépendance manque.
-2. Dans repo, contrôler `shasum -a 256 -c SHA256SUMS` avec une somme obtenue indépendamment. Examiner le deb avec dpkg-deb -I et -c. Deux fichiers seulement dans /Library/MobileSubstrate/DynamicLibraries, Revival.plist et Revival.dylib. Aucun script de maintenance.
+2. Dans repo, contrôler `shasum -a 256 -c SHA256SUMS` avec une somme obtenue indépendamment. Examiner le deb avec dpkg-deb -I et -c. Deux fichiers seulement dans /Library/MobileSubstrate/DynamicLibraries, Revival.plist et Revival.dylib. Aucun script de maintenance. En présence de TubeFixer, sauvegarder son filtre et désactiver son injection pour com.apple.youtube avant l’essai. Restaurer le filtre sauvegardé au retrait si cette modification a été faite.
 3. Fermer YouTube. Sauvegarder les deux chemins et /var/mobile/Library/Preferences/ch.revival.youtube313.plist s’ils existent. Interrompre en cas de conflit ou version déjà installée. Copier la préférence générée dans ce dernier chemin, propriétaire mobile, mode 0644. Transférer le deb par USB et installer localement avec Melder après vérification des actions proposées. Aucun changement de paquet essentiel ou du jailbreak.
 4. Ouvrir YouTube depuis SpringBoard, rechercher iPhone 3GS 2009, choisir Mire A pour tester la tonalité et l’image. Suivre la matrice ci-dessous.
 5. Pour annuler, fermer YouTube, retirer uniquement ch.revival.youtube313 avec Melder ou `dpkg -r ch.revival.youtube313`. Retirer la préférence créée pour le test ou restaurer sa sauvegarde. Vérifier les chemins, puis relancer YouTube.
@@ -72,7 +78,7 @@ Après validation, exécuter `python3 index.py packages/youtube-revival313_0.1.0
 
 ## Matrice de recette
 
-| Étape | Contrôle serveur | À vérifier sur le vrai 3GS |
+| Étape | Contrôle serveur | Recette manuelle complémentaire |
 |---|---|---|
 | Installation | deb contrôlé sur Mac | vérifier firmware, Substrate existant et dépendances dans Melder, interrompre si modification Essential |
 | Lancement | config.py écrit Host | placer la plist dans /var/mobile/Library/Preferences/ avec propriétaire mobile, rouvrir l’app Apple, confirmer le processus et le filtre |
@@ -83,7 +89,7 @@ Après validation, exécuter `python3 index.py packages/youtube-revival313_0.1.0
 | Erreurs | Archive indisponible, 404 et 400 | notice explicite, serveur arrêté, retour sans plantage |
 | Retrait | arrêter le serveur | retirer uniquement ch.revival.youtube313 et sa plist de préférences, vérifier retour initial et app intacte |
 
-Aucun accès USB, test de Melder, compilation Apple ou contrôle du LAN physique dans le cloud Linux.
+
 
 ## Découverte YouTube facultative
 
