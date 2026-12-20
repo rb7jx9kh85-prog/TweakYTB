@@ -27,3 +27,6 @@ for name in ['Packages','Packages.gz']:
 assert gzip.decompress((repo/'Packages.gz').read_bytes())==data
 if len(sys.argv)>1:
     assert hashlib.sha256(src.read_bytes()).hexdigest().encode() in data
+
+files = ['Packages','Packages.gz','Release'] + sorted(f.name for f in repo.glob('*.deb'))
+(repo/'SHA256SUMS').write_text(''.join(f'{hashlib.sha256((repo/name).read_bytes()).hexdigest()}  {name}\n' for name in files))

@@ -33,25 +33,43 @@ static NSURLRequest *localRequest(NSURLRequest *request) {
         dest = [dest stringByAppendingFormat:@"?%@",[parts componentsJoinedByString:@"&"]];
     NSURL *target = [NSURL URLWithString:dest];
     if (!target) return request;
-    NSMutableURLRequest *clean = [NSMutableURLRequest requestWithURL:target
+    NSMutableURLRequest *clean = [NSClassFromString(@"NSMutableURLRequest") requestWithURL:target
         cachePolicy:NSURLRequestReloadIgnoringLocalCacheData timeoutInterval:12];
     [clean setHTTPShouldHandleCookies:NO];
     return clean;
 }
 
-%hook NSURLConnection
-- (id)initWithRequest:(NSURLRequest *)req delegate:(id)delegate {
-    return %orig(localRequest(req), delegate);
-}
-- (id)initWithRequest:(NSURLRequest *)req delegate:(id)delegate startImmediately:(BOOL)start {
-    return %orig(localRequest(req), delegate, start);
-}
-+ (NSData *)sendSynchronousRequest:(NSURLRequest *)req returningResponse:(NSURLResponse **)resp error:(NSError **)err {
-    return %orig(localRequest(req), resp, err);
-}
-%end
+#include <objc/runtime.h>
+#include <dlfcn.h>
 
-%ctor {
+static IMP originalInit, originalStart, originalSync;
+
+static id initRequest(id obj, SEL sel, NSURLRequest *req, id delegate) {
+    return ((id (*)(id,SEL,id,id))originalInit)(obj,sel,localRequest(req),delegate);
+}
+static id startRequest(id obj, SEL sel, NSURLRequest *req, id delegate, BOOL start) {
+    return ((id (*)(id,SEL,id,id,BOOL))originalStart)(obj,sel,localRequest(req),delegate,start);
+}
+static id syncRequest(id obj, SEL sel, NSURLRequest *req, NSURLResponse **resp, NSError **err) {
+    return ((id (*)(id,SEL,id,NSURLResponse **,NSError **))originalSync)(obj,sel,localRequest(req),resp,err);
+}
+
+static void installHooks(void) {
+    typedef void (*Hook)(Class,SEL,IMP,IMP *);
+    Hook hook = (Hook)dlsym(RTLD_DEFAULT,"MSHookMessageEx");
+    Class cls = NSClassFromString(@"NSURLConnection");
+    SEL a = @selector(initWithRequest:delegate:);
+    SEL b = @selector(initWithRequest:delegate:startImmediately:);
+    SEL c = @selector(sendSynchronousRequest:returningResponse:error:);
+    if (!hook || !class_getInstanceMethod(cls,a) || !class_getInstanceMethod(cls,b)
+              || !class_getClassMethod(cls,c)) return;
+    hook(cls,a,(IMP)initRequest,&originalInit);
+    hook(cls,b,(IMP)startRequest,&originalStart);
+    hook(object_getClass(cls),c,(IMP)syncRequest,&originalSync);
+    NSLog(@"Revival313: hooks installed");
+}
+
+__attribute__((constructor)) static void initializeRevival(void) {
     NSAutoreleasePool *pool = [[NSAutoreleasePool alloc] init];
     if ([[[NSBundle mainBundle] bundleIdentifier] isEqualToString:@"com.apple.youtube"]) {
         NSDictionary *settings = [NSDictionary dictionaryWithContentsOfFile:
@@ -62,7 +80,7 @@ static NSURLRequest *localRequest(NSURLRequest *request) {
             unsigned int ip = ntohl(addr.s_addr);
             if ((ip>>24)==10 || (ip>>20)==0xac1 || (ip>>16)==0xc0a8) {
                 endpoint = [[NSString alloc] initWithFormat:@"http://%s:4000",inet_ntoa(addr)];
-                %init;
+                installHooks();
             }
         }
     }

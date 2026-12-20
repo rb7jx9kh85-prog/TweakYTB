@@ -1,6 +1,24 @@
 # YouTube Revival 313
 
-Prototype pour l’application Apple déjà présente dans /Applications/YouTube.app, iPhone2,1, OS 3.1.3 7E18. Serveur local de démonstration. L’intégration native reste expérimentale. Aucun paquet installable validé.
+Prototype pour l’application Apple déjà présente dans /Applications/YouTube.app, iPhone2,1, OS 3.1.3 7E18. Serveur local de démonstration. L’intégration native reste expérimentale. Paquet ARMv7 contrôlé sur Mac uniquement. Aucune installation physique validée.
+
+## Essai rapide
+
+Double-cliquer sur Demarrer.command sur le Mac M3. Le script utilise l’IPv4 Wi-Fi privée et le port 4000. Il crée la préférence locale ch.revival.youtube313.plist, sans la transférer. Si le réseau change, conserver une sauvegarde de la préférence et la régénérer avec config.py. Ctrl-C arrête le service. Réserver ce service HTTP à un réseau privé de confiance.
+
+Sans clé, le lanceur charge au démarrage le [flux Apple](https://www.youtube.com/feeds/videos.xml?channel_id=UCE_M8A5yxnLfW0KghEeajjw) et deux notices oEmbed de juin 2009 ([Andru Edwards](https://www.youtube.com/watch?v=E4aQpczZC00), [watchTechNews](https://www.youtube.com/watch?v=jMJkYB3CBSQ)). La recherche filtre cette sélection en mémoire et le catalogue local. Les populaires classent cette sélection par vues, les suggestions utilisent la chaîne. Les miniatures passent par le Mac avec validation HTTPS et cache de 32 JPEG. Les notices distantes restent indisponibles à la lecture. Sans Internet les sources locales restent utilisables. Le lancement direct de server.py sans --public ni clé utilise seulement les fichiers locaux.
+
+## Rapport sur le Mac M3 et le téléphone
+
+| Périmètre | Résultat |
+|---|---|
+| USB en lecture seule | iPhone2,1 ARMv7 3.1.3 7E18, Melder 0.9.9, com.apple.youtube, exécutable YouTube dans /Applications/YouTube.app |
+| Blocage | AFC2 indisponible (-27), aucune session SSH authentifiée. Substrate, symboles système, hooks, requêtes du client et lecture native non vérifiés. Aucune écriture sur le téléphone. |
+| HTTP depuis le Mac sur son IPv4 Wi-Fi | 17 notices YouTube, recherche iPhone 3GS 2009 avec deux fiches réelles et une mire, JPEG, 15 publications Apple, 14 suggestions de la chaîne pour une fiche |
+| FFmpeg par HTTP | Trois mires, décodage avec son à 2, 6 et 1200 secondes respectivement. Extrait du film à 130 secondes. Aucun test visuel ou sonore sur le 3GS. |
+| Simulation | Trois tests unittest, dont recherche API v3 simulée et erreur 502. Pas de clé API utilisée. |
+
+Le film facultatif [Big Buck Bunny](https://peach.blender.org/about/) © 2008 Blender Foundation / www.bigbuckbunny.org est sous [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). Extraire le MP4 de [l’archive officielle](https://download.blender.org/peach/bigbuckbunny_movies/BigBuckBunny_320x180.mp4.zip) puis lancer `python3 prepare.py bunny313001 --file BigBuckBunny_320x180.mp4` pour le transcoder. Aucun média inclus dans Git.
 
 ## Démarrage sur le Mac
 
@@ -22,7 +40,7 @@ python3 server.py 192.168.1.20
 
 Vérifier depuis le réseau http://192.168.1.20:4000/feeds/api/videos?q=iPhone+3GS+2009 puis http://192.168.1.20:4000/getvideo/test3130001 . Arrêt par Ctrl-C. HTTP en clair sans authentification, réservé à un LAN de confiance isolé, sans redirection de port. Restreindre le pare-feu au téléphone. Recherches et contenus non sensibles uniquement. Aucun compte, cookie transféré par le hook, clé API . Accès distant au catalogue YouTube désactivé par défaut.
 
-Pour remplacer une mire, arrêter le serveur et utiliser par exemple `python3 prepare.py test3130002 --file /chemin/film.mp4 --height 360`. Adapter la notice dans catalog.json et garder les identifiants. Employer uniquement des fichiers dont le transcodage et la diffusion locale sont autorisés. Relancer les tests de référence avec les mires originales. Les médias préparés restent dans media/, trois emplacements réutilisés, aucun cache à la demande. Les fichiers temporaires sont nettoyés en sortie normale. Déplacer hors de media/ les trois fichiers du même identifiant pour retirer une vidéo. Les notices sans source affichent INDISPONIBLE et omettent media:content.
+Pour remplacer une mire, arrêter le serveur et utiliser par exemple `python3 prepare.py test3130002 --file /chemin/film.mp4 --height 360`. Adapter la notice dans catalog.json et garder les identifiants. Employer uniquement des fichiers dont le transcodage et la diffusion locale sont autorisés. Relancer les tests de référence avec les mires originales. Les médias préparés restent dans media/, quatre emplacements réutilisés, aucun cache à la demande. Les fichiers temporaires sont nettoyés en sortie normale. Déplacer hors de media/ les trois fichiers du même identifiant pour retirer une vidéo. Les notices sans source affichent INDISPONIBLE et omettent media:content.
 
 ## Sources consultées et hypothèses
 
@@ -36,19 +54,27 @@ Lecture statique des clones, aucun code externe exécuté ou intégré.
 | [tuberepair-python](https://github.com/kendoodoo/tuberepair-python/tree/dd86dc3) | GPL v3 | routes standardfeeds, videos, related, users/.../uploads et modèles Atom Media RSS MP4 yt:format 3 et 8 |
 | [TubeReplacer](https://github.com/Preloading/TubeReplacer/tree/05bbe5b) | GPL v3 | architecture de remplacement côté client étudiée séparément, hors cible |
 
-Le bundle, le chemin réseau et les formats acceptés par 7E18 restent à confirmer en lecture seule sur appareil. Hypothèse de travail : NSURLConnection transporte les GET HTTP publics gdata.youtube.com. Le hook reconstruit une requête limitée pour les flux, sans recopier les en-têtes. HTTPS et authentification restent intacts. Le lecteur doit suivre media:content vers /getvideo/ID. Un autre transport, une validation préalable du client ou un besoin de 3GP pourraient bloquer ce parcours. Aucun émulateur de connexion. Les onglets populaires utilisent l’ordre éditorial local et les suggestions le même auteur. Historique laissé à Apple, OAuth, favoris, commentaires et playlists différés.
+Le chemin réseau et les formats acceptés par 7E18 restent à confirmer en lecture seule sur appareil. Hypothèse de travail : NSURLConnection transporte les GET HTTP publics gdata.youtube.com. Le hook reconstruit une requête limitée pour les flux, sans recopier les en-têtes. HTTPS et authentification restent intacts. Le lecteur doit suivre media:content vers /getvideo/ID. Un autre transport, une validation préalable du client ou un besoin de 3GP pourraient bloquer ce parcours. Aucun émulateur de connexion. Les onglets populaires utilisent l’ordre éditorial local et les suggestions le même auteur. Historique laissé à Apple, OAuth, favoris, commentaires et playlists différés.
 
 ## Compilation isolée et contrôle
 
-Sur une installation Theos indépendante avec compilateur Apple compatible ARMv7, SDK autorisé iPhoneOS3.1.3.sdk dans THEOS/sdks, outils Mach-O, ldid, dpkg et Substrate, exporter THEOS puis lancer `sh build.sh`. Aucun remplacement de Xcode. Le script demande une cible et un minimum 3.1.3, contrôle filtre, architecture, version minimale et compression gzip, puis affiche les bibliothèques. Comparer otool -L et les symboles importés aux bibliothèques réellement présentes avant distribution. Si une condition échoue, arrêter la distribution. Aucun besoin prévu de Sileo, AppSync ou PreferenceLoader.
+Lancer `sh build.sh` avec les Command Line Tools, ld-classic, ldid et dpkg. Le SDK local par défaut est ~/theos/sdks/iPhoneOS9.3.sdk (variable IOS_SDK). Aucun SDK distribué. Le script compile Revival.m sans ARC et contrôle le paquet gzip, son architecture et son minimum 3.1.3. ld-classic avertit que la cible est ancienne et identifie plusieurs stubs .tbd du SDK comme simulateur. Le Mach-O produit est ARMv7 et dépend de Foundation, CoreFoundation, libobjc et libSystem. MSHookMessageEx est résolu dynamiquement. Aucun changement de Xcode.
 
-Après validation, exécuter `python3 index.py packages/youtube-revival313_0.1.0_iphoneos-arm.deb` avec dpkg-scanpackages. Sans argument, le script génère un dépôt vide. Les index fournis sont vides et non signés. Avant toute diffusion, signer Release avec une clé de publication maîtrisée, par exemple `gpg --armor --detach-sign -o repo/Release.gpg repo/Release`. Vérifier la signature avec une empreinte connue indépendamment, puis SHA256 de Packages et du deb sur le Mac avant transfert local. Ne désactiver aucune validation. Compatibilité Melder à éprouver.
+### Installation et retour arrière à valider
+
+1. Exécuter `sh mac.sh`. Confirmer le 3GS et son build. Vérifier sur l’appareil firmware, mobilesubstrate, MSHookMessageEx, les bibliothèques et symboles importés indiqués par build.sh. Arrêter si une dépendance manque.
+2. Dans repo, contrôler `shasum -a 256 -c SHA256SUMS` avec une somme obtenue indépendamment. Examiner le deb avec dpkg-deb -I et -c. Deux fichiers seulement dans /Library/MobileSubstrate/DynamicLibraries, Revival.plist et Revival.dylib. Aucun script de maintenance.
+3. Fermer YouTube. Sauvegarder les deux chemins et /var/mobile/Library/Preferences/ch.revival.youtube313.plist s’ils existent. Interrompre en cas de conflit ou version déjà installée. Copier la préférence générée dans ce dernier chemin, propriétaire mobile, mode 0644. Transférer le deb par USB et installer localement avec Melder après vérification des actions proposées. Aucun changement de paquet essentiel ou du jailbreak.
+4. Ouvrir YouTube depuis SpringBoard, rechercher iPhone 3GS 2009, choisir Mire A pour tester la tonalité et l’image. Suivre la matrice ci-dessous.
+5. Pour annuler, fermer YouTube, retirer uniquement ch.revival.youtube313 avec Melder ou `dpkg -r ch.revival.youtube313`. Retirer la préférence créée pour le test ou restaurer sa sauvegarde. Vérifier les chemins, puis relancer YouTube.
+
+Après validation, exécuter `python3 index.py packages/youtube-revival313_0.1.0_iphoneos-arm.deb` avec dpkg-scanpackages. Sans argument, le script génère un dépôt vide. Les index fournis référencent le paquet expérimental. Release est non signé. Ne pas ajouter ce dépôt à un client exigeant une signature sans le signer. Avant toute diffusion, signer Release avec une clé de publication maîtrisée, par exemple `gpg --armor --detach-sign -o repo/Release.gpg repo/Release`. Vérifier la signature avec une empreinte connue indépendamment, puis SHA256 de Packages et du deb sur le Mac avant transfert local. Ne désactiver aucune validation. Compatibilité Melder à éprouver.
 
 ## Matrice de recette
 
 | Étape | Contrôle serveur | À vérifier sur le vrai 3GS |
 |---|---|---|
-| Installation | aucun deb disponible | vérifier firmware, Substrate existant et dépendances dans Melder, interrompre si modification Essential |
+| Installation | deb contrôlé sur Mac | vérifier firmware, Substrate existant et dépendances dans Melder, interrompre si modification Essential |
 | Lancement | config.py écrit Host | placer la plist dans /var/mobile/Library/Preferences/ avec propriétaire mobile, rouvrir l’app Apple, confirmer le processus et le filtre |
 | Recherche et détails | check.py cherche iPhone 3GS 2009, suit la fiche et le JPEG | titre Mire A, vignette et fiche lisibles |
 | Lecture | MP4 faststart, HEAD, 206, 416 et décodage FFmpeg | image, tonalité 440 Hz, pause, reprise et déplacement |
@@ -71,4 +97,4 @@ unset YOUTUBE_API_KEY
 
 Les recherches sont alors transmises à Google depuis le Mac. Tous les clients du LAN ayant accès au port peuvent consommer le quota. Limiter ce port au téléphone. Les résultats locaux précèdent jusqu’à 50 résultats YouTube. Les onglets de sélection utilisent mostPopular. Cache mémoire de 32 réponses pendant cinq minutes. Une erreur API renvoie HTTP 502. Relancer sans clé pour revenir au mode local.
 
-Les fiches YouTube sont marquées INDISPONIBLE pour la lecture native et contiennent un lien officiel pour navigateur compatible. Les miniatures HTTPS peuvent échouer sur 3.1.3. Le catalogue distant ne fournit aucun fichier au lecteur Apple. Tests simulés avec `python3 -m unittest -v`. Documentation [search.list](https://developers.google.com/youtube/v3/docs/search/list) et [videos.list](https://developers.google.com/youtube/v3/docs/videos/list).
+Les fiches YouTube sont marquées INDISPONIBLE pour la lecture native et contiennent un lien officiel pour navigateur compatible. Les miniatures sont relayées par le Mac. Le catalogue distant ne fournit aucun fichier au lecteur Apple. Tests simulés avec `python3 -m unittest -v`. Documentation [search.list](https://developers.google.com/youtube/v3/docs/search/list) et [videos.list](https://developers.google.com/youtube/v3/docs/videos/list).

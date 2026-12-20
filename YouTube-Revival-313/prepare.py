@@ -6,10 +6,11 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 p = argparse.ArgumentParser()
-p.add_argument('id', choices=['test3130001','test3130002','long3130001'])
+p.add_argument('id', choices=['test3130001','test3130002','long3130001','bunny313001'])
 p.add_argument('--file', type=Path)
 p.add_argument('--height', type=int, choices=[240,360], default=240)
 args = p.parse_args()
+if args.id=='bunny313001' and not args.file: p.error('Film source requis')
 root = Path('media')
 root.mkdir(exist_ok=True)
 duration = 1202 if args.id.startswith('long') else 12

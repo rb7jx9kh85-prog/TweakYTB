@@ -14,7 +14,7 @@ class Discovery(unittest.TestCase):
                        publishedAt='2024-01-01T00:00:00Z')
         request.return_value = [dict(id=dict(videoId=key),snippet=snippet)]
         xml = server.feed('http://192.168.1.2:4000','/feeds/api/videos',{'q':['inédit']})
-        request.assert_called_once_with('search',type='video',q='inédit',maxResults=50)
+        request.assert_any_call('search',type='video',q='inédit',maxResults=50)
         self.assertNotIn('fixture-only',xml)
         self.assertNotIn('media:content',xml)
         self.assertIn('[INDISPONIBLE] A & B',ET.fromstring(xml).find('.//{*}entry/{*}title').text)
@@ -38,3 +38,19 @@ class Discovery(unittest.TestCase):
             self.assertNotIn(b'fixture-only',response.read())
             client.close()
             worker.join()
+
+
+class PublicFeed(unittest.TestCase):
+    @patch.dict(os.environ, YOUTUBE_API_KEY='')
+    def test_public(self):
+        notice = ('iPhone 3GS', 'Apple', '2009', '2009-06-08T00:00:00Z', 'AppleID', '42', None)
+        with patch.object(server,'public',{'video123456':notice,'video123457':notice}):
+            result = ET.fromstring(server.feed('',server.api+'videos/',{'vq':['iPhone 3GS 2009']}))
+            self.assertEqual(len(result.findall('{*}entry')),3)
+            first = result.find('{*}entry')
+            self.assertEqual(first.find('{*}statistics').get('viewCount'),'42')
+            self.assertIsNone(first.find('.//{*}group/{*}content'))
+            related = server.feed('',server.api+'videos/video123456/related',{})
+            self.assertIn('video123457',related)
+            self.assertNotIn('video123456</yt:videoid>',related)
+            self.assertEqual(server.youtube.seconds('PT20M2S'),1202)

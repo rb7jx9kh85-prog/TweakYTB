@@ -19,7 +19,7 @@ lock = Lock()
 
 
 def request(resource, **params):
-    url = 'https://www.googleapis.com/youtube/v3/'+resource+'?'+urlencode(dict(part='snippet', **params))
+    url = 'https://www.googleapis.com/youtube/v3/'+resource+'?'+urlencode(dict(part='snippet' if resource=='search' else 'snippet,contentDetails,statistics', **params))
     with lock:
         now = time.monotonic()
         for key in list(cache):
@@ -44,6 +44,8 @@ def lookup(route, params):
         items = request('videos',id=route[1])
     else:
         return {}
+    if items and isinstance(items[0]['id'],dict):
+        items = request('videos',id=','.join(i['id']['videoId'] for i in items))
     results = {}
     for item in items:
         key = item['id']
@@ -51,5 +53,13 @@ def lookup(route, params):
             key = key['videoId']
         if re.fullmatch('[a-zA-Z0-9_-]{11}',key):
             s = item['snippet']
-            results[key] = (html.unescape(s['title']),s['channelTitle'],s['description'],s['publishedAt'])
+            results[key] = (html.unescape(s['title']),s['channelTitle'],s['description'],s['publishedAt'],
+                            s.get('channelId',''),item.get('statistics',{}).get('viewCount'),
+                            seconds(item.get('contentDetails',{}).get('duration','')))
     return results
+
+
+def seconds(duration):
+    m = re.fullmatch(r'P(?:(\d+)D)?T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?',duration)
+    if m:
+        return sum(int(v or 0)*w for v,w in zip(m.groups(),(86400,3600,60,1)))

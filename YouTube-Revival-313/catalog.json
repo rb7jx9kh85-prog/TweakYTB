@@ -1,6 +1,27 @@
 {
-  "test3130001": ["iPhone 3GS 2009 — Mire A", "Atelier", "Mire synthétique avec tonalité de 440 Hz"],
-  "test3130002": ["Mire B", "Atelier", "Seconde mire avec tonalité de 660 Hz"],
-  "long3130001": ["Endurance", "Atelier", "Mire de 20 minutes et 2 secondes"],
-  "missing0313": ["Archive", "Archives", "Notice seule"]
+  "test3130001": [
+    "iPhone 3GS 2009 — Mire A",
+    "Atelier",
+    "Mire synthétique avec tonalité de 440 Hz"
+  ],
+  "test3130002": [
+    "Mire B",
+    "Atelier",
+    "Seconde mire avec tonalité de 660 Hz"
+  ],
+  "long3130001": [
+    "Endurance",
+    "Atelier",
+    "Mire de 20 minutes et 2 secondes"
+  ],
+  "missing0313": [
+    "Archive",
+    "Archives",
+    "Notice seule"
+  ],
+  "bunny313001": [
+    "Big Buck Bunny",
+    "BlenderFoundation",
+    "© 2008 Blender Foundation / www.bigbuckbunny.org — CC BY 3.0 https://creativecommons.org/licenses/by/3.0/ — transcodage local"
+  ]
 }

@@ -2,7 +2,7 @@ Origin: Revival
 Label: Revival
 Suite: experimental
 Architectures: iphoneos-arm
-Date: Sun, 20 Dec 2026 18:16:09 GMT
+Date: Sun, 20 Dec 2026 18:56:11 GMT
 SHA256:
- e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 0 Packages
- f61f27bd17de546264aa58f40f3aafaac7021e0ef69c17f6b1b4cd7664a037ec 20 Packages.gz
+ da7e8e364925f091e2bb5afea842c458634135ed0b684cb5c941b3094c548e1c 512 Packages
+ 9a491314a7251cd3e09eb26fd516d434480020af675fd037502d82ec2e71cb6d 377 Packages.gz
