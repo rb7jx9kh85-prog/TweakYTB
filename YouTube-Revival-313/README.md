@@ -20,7 +20,7 @@ python3 config.py 192.168.1.20 > ch.revival.youtube313.plist
 python3 server.py 192.168.1.20
 ```
 
-Vérifier depuis le réseau http://192.168.1.20:4000/feeds/api/videos?q=iPhone+3GS+2009 puis http://192.168.1.20:4000/getvideo/test3130001 . Arrêt par Ctrl-C. HTTP en clair sans authentification, réservé à un LAN de confiance isolé, sans redirection de port. Restreindre le pare-feu au téléphone. Recherches et contenus non sensibles uniquement. Aucun compte, cookie transféré par le hook, clé API ou accès distant au catalogue YouTube.
+Vérifier depuis le réseau http://192.168.1.20:4000/feeds/api/videos?q=iPhone+3GS+2009 puis http://192.168.1.20:4000/getvideo/test3130001 . Arrêt par Ctrl-C. HTTP en clair sans authentification, réservé à un LAN de confiance isolé, sans redirection de port. Restreindre le pare-feu au téléphone. Recherches et contenus non sensibles uniquement. Aucun compte, cookie transféré par le hook, clé API . Accès distant au catalogue YouTube désactivé par défaut.
 
 Pour remplacer une mire, arrêter le serveur et utiliser par exemple `python3 prepare.py test3130002 --file /chemin/film.mp4 --height 360`. Adapter la notice dans catalog.json et garder les identifiants. Employer uniquement des fichiers dont le transcodage et la diffusion locale sont autorisés. Relancer les tests de référence avec les mires originales. Les médias préparés restent dans media/, trois emplacements réutilisés, aucun cache à la demande. Les fichiers temporaires sont nettoyés en sortie normale. Déplacer hors de media/ les trois fichiers du même identifiant pour retirer une vidéo. Les notices sans source affichent INDISPONIBLE et omettent media:content.
 
@@ -58,3 +58,17 @@ Après validation, exécuter `python3 index.py packages/youtube-revival313_0.1.0
 | Retrait | arrêter le serveur | retirer uniquement ch.revival.youtube313 et sa plist de préférences, vérifier retour initial et app intacte |
 
 Aucun accès USB, test de Melder, compilation Apple ou contrôle du LAN physique dans le cloud Linux.
+
+## Découverte YouTube facultative
+
+Activer YouTube Data API v3 sur un projet Google et limiter la clé à cette API. Dans Terminal sur le Mac, avec zsh, saisir la clé localement à l’invite masquée. Remplacer l’IP par celle du Mac.
+
+```zsh
+read -rs 'YOUTUBE_API_KEY?Clé YouTube Data API v3 '
+YOUTUBE_API_KEY="$YOUTUBE_API_KEY" python3 server.py 192.168.1.20
+unset YOUTUBE_API_KEY
+```
+
+Les recherches sont alors transmises à Google depuis le Mac. Tous les clients du LAN ayant accès au port peuvent consommer le quota. Limiter ce port au téléphone. Les résultats locaux précèdent jusqu’à 50 résultats YouTube. Les onglets de sélection utilisent mostPopular. Cache mémoire de 32 réponses pendant cinq minutes. Une erreur API renvoie HTTP 502. Relancer sans clé pour revenir au mode local.
+
+Les fiches YouTube sont marquées INDISPONIBLE pour la lecture native et contiennent un lien officiel pour navigateur compatible. Les miniatures HTTPS peuvent échouer sur 3.1.3. Le catalogue distant ne fournit aucun fichier au lecteur Apple. Tests simulés avec `python3 -m unittest -v`. Documentation [search.list](https://developers.google.com/youtube/v3/docs/search/list) et [videos.list](https://developers.google.com/youtube/v3/docs/videos/list).

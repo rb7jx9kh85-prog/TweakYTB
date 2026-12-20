@@ -1,3 +1,5 @@
+import os
+import youtube
 import argparse
 import ipaddress
 import json
@@ -27,11 +29,12 @@ def ready(key):
     return all(asset(key, ext).is_file() for ext in ('mp4','json','jpg'))
 
 
-def entry(base, key):
-    title, author, desc = map(escape, catalog[key])
+def entry(base, key, remote=None):
+    stamp = remote[3] if remote else "2026-01-01T00:00:00Z"
+    title, author, desc = map(escape, remote[:3] if remote else catalog[key])
     url = base+api+'videos/'+key
     media = ''
-    if ready(key):
+    if not remote and ready(key):
         seconds = int(asset(key,'json').read_text())
         media = f'<media:thumbnail url="{base}/thumb/{key}" width="160" height="90"/><yt:duration seconds="{seconds}"/>'
         for fmt in (3,8):
@@ -40,8 +43,11 @@ def entry(base, key):
     else:
         title = '[INDISPONIBLE] '+title
         desc = 'Aucune source autorisée disponible. '+desc
+    if remote:
+        media = f'<media:thumbnail url="https://i.ytimg.com/vi/{key}/default.jpg" width="120" height="90"/>'
+    alternate = f'<link rel="alternate" href="https://www.youtube.com/watch?v={key}"/>' if remote else ''
     return f"""<entry {ns}>
-<id>{url}</id><published>{stamp}</published><updated>{stamp}</updated>
+<id>{url}</id>{alternate}<published>{stamp}</published><updated>{stamp}</updated>
 <category scheme="http://schemas.google.com/g/2005#kind" term="http://gdata.youtube.com/schemas/2007#video"/>
 <title type="text">{title}</title><content type="text">{desc}</content>
 <author><name>{author}</name><uri>{base}{api}users/{author}</uri></author>
@@ -53,7 +59,16 @@ def entry(base, key):
 
 def feed(base, path, params):
     route = path[len(api):].split('/')
+    remote = {}
     keys = list(catalog)
+    if os.getenv('YOUTUBE_API_KEY') and route[0] in ('standardfeeds','videos') and len(route)<=3 and (
+            route[0]=='standardfeeds' or route==['videos'] or (len(route)==2 and route[1] not in catalog)):
+        try:
+            remote = youtube.lookup(route,params)
+        except (OSError,ValueError,KeyError,TypeError) as exc:
+            raise ConnectionError('YouTube metadata unavailable') from exc
+        if route[0]=='videos' and len(route)==2:
+            return entry(base,route[1],remote[route[1]]) if route[1] in remote else None
     if route == ['videos']:
         words = params.get('q',params.get('vq',['']))[0].casefold().split()
         keys = [k for k in keys if all(w in ' '.join(catalog[k]).casefold() for w in words)]
@@ -70,9 +85,10 @@ def feed(base, path, params):
         keys = [k for k in keys if catalog[k][1]==route[1]]
     else:
         return
+    keys.extend(k for k in remote if k not in catalog)
     start = max(1,int(params.get('start-index',['1'])[0]))
     size = min(50,max(1,int(params.get('max-results',['25'])[0])))
-    entries = ''.join(entry(base,k) for k in keys[start-1:start-1+size])
+    entries = ''.join(entry(base,k,remote.get(k) if k not in catalog else None) for k in keys[start-1:start-1+size])
     return f"""<feed {ns}><id>{escape(base+path)}</id><updated>{stamp}</updated><title>Catalogue local</title>
 <openSearch:totalResults>{len(keys)}</openSearch:totalResults><openSearch:startIndex>{start}</openSearch:startIndex>
 <openSearch:itemsPerPage>{size}</openSearch:itemsPerPage>{entries}</feed>"""
@@ -103,10 +119,12 @@ class Handler(BaseHTTPRequestHandler):
             if m and m[2] in catalog and ready(m[2]):
                 return self.stream(m[2],m[1]=='thumb')
             self.send_error(404)
+        except ConnectionError as exc:
+            if not isinstance(exc,(BrokenPipeError,ConnectionResetError)):
+                self.send_error(502)
         except ValueError:
             self.send_error(400)
-        except (BrokenPipeError, ConnectionResetError):
-            pass
+
 
     def stream(self,key,image):
         path = asset(key,'jpg' if image else 'mp4')
