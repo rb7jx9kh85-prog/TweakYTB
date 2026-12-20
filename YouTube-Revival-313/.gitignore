@@ -1,0 +1,5 @@
+media/
+.theos/
+packages/
+*.deb
+__pycache__/
